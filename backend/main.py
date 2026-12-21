@@ -2,6 +2,7 @@ import os
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.services.event_store import EventStore
 from app.routes.events import router as events_router
@@ -16,6 +17,19 @@ def create_app() -> FastAPI:
     )
 
     app.state.event_store = EventStore()
+
+    frontend_port = int(os.environ.get("FRONTEND_PORT", 3000))
+    # Browsers omit the default HTTP port from the Origin header.
+    port_suffix = "" if frontend_port == 80 else f":{frontend_port}"
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            f"http://localhost{port_suffix}",
+            f"http://127.0.0.1{port_suffix}",
+        ],
+        allow_methods=["GET"],
+        allow_credentials=False,
+    )
 
     app.include_router(events_router)
 

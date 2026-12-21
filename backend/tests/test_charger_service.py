@@ -1,8 +1,9 @@
 import pytest
 
-from app.models import Event
+from app.models import ChargerStatus, Event
 from app.services.event_store import EventStore
 from app.services.charger_service import (
+    get_charger_listing,
     get_charger_statuses,
     get_offline_chargers
 )
@@ -28,6 +29,70 @@ def create_event(
         session_id="S1" if is_session_event else None,
         meter_wh=1000 if is_session_event else None
     )
+
+
+@pytest.mark.parametrize("at", [None, QUERY_TIME])
+def test_empty_listing_preserves_requested_time(at):
+    assert get_charger_listing(EventStore(), at) == (at, [])
+
+
+@pytest.mark.parametrize("kind", ["heartbeat", "session_start", "meter_value", "session_stop"])
+def test_listing_defaults_to_latest_instant_across_all_event_types(kind):
+    store = EventStore()
+    latest = create_event("E1", "C2", "2026-11-02T08:30:00.001Z", kind)
+    older = create_event("E2", "C1", "2026-11-02T13:55:00+05:30")
+    store.add_event(latest)
+    store.add_event(older)
+
+    at, statuses = get_charger_listing(store)
+
+    assert at == latest.timestamp
+    # The older heartbeat is 300.001 seconds before the default time.
+    assert statuses == [
+        ChargerStatus("C1", "offline", older.timestamp, older.timestamp),
+        ChargerStatus(
+            "C2",
+            "online" if kind == "heartbeat" else "offline",
+            latest.timestamp if kind == "heartbeat" else None,
+            latest.timestamp,
+        ),
+    ]
+
+
+def test_explicit_listing_ignores_future_events_and_includes_timeout_boundary():
+    store = EventStore()
+    heartbeat = create_event("E1", "C1", "2026-11-02T08:25:00Z")
+    store.add_event(heartbeat)
+    store.add_event(create_event("E2", "C1", "2026-11-02T08:31:00Z"))
+    store.add_event(create_event("E3", "C2", "2026-11-02T08:32:00Z"))
+
+    at, statuses = get_charger_listing(store, QUERY_TIME)
+
+    assert at == QUERY_TIME
+    assert statuses == [ChargerStatus("C1", "online", heartbeat.timestamp, heartbeat.timestamp)]
+    assert statuses == get_charger_statuses(store, QUERY_TIME)
+    assert get_offline_chargers(store, QUERY_TIME) == []
+
+
+def test_default_time_and_statuses_use_one_snapshot(monkeypatch):
+    store = EventStore()
+    original = create_event("E1")
+    store.add_event(original)
+    take_snapshot = store.get_charger_events_snapshot
+
+    def snapshot_then_write():
+        snapshot = take_snapshot()
+        assert store.add_event(create_event("E2", "C2", "2026-11-02T08:27:00Z"))
+        assert store.add_event(create_event("E3", "C3", "2026-11-02T08:40:00Z"))
+        return snapshot
+
+    monkeypatch.setattr(store, "get_charger_events_snapshot", snapshot_then_write)
+    at, statuses = get_charger_listing(store)
+
+    assert at == original.timestamp
+    assert statuses == [ChargerStatus("C1", "online", original.timestamp, original.timestamp)]
+    assert store.count() == 3
+
 
 def test_empty_store():
     store = EventStore()

@@ -12,8 +12,25 @@ def get_charger_statuses(
     at: datetime
 ) -> list[ChargerStatus]:
     """Calculate charger statuses at the requested time."""
+    _, statuses = get_charger_listing(store, at)
+    return statuses
+
+
+def get_charger_listing(
+    store: EventStore,
+    at: datetime | None = None
+) -> tuple[datetime | None, list[ChargerStatus]]:
+    """Return the effective time and sorted statuses from one snapshot."""
 
     snapshot = store.get_charger_events_snapshot()
+
+    if at is None:
+        at = max(
+            (event.timestamp for events in snapshot.values() for event in events),
+            default=None
+        )
+        if at is None:
+            return None, []
 
     statuses: list[ChargerStatus] = []
 
@@ -61,10 +78,8 @@ def get_charger_statuses(
             )
         )
 
-    return sorted(
-        statuses,
-        key=lambda charger: charger.charger_id
-    )
+    statuses.sort(key=lambda charger: charger.charger_id)
+    return at, statuses
 
 
 def get_offline_chargers(

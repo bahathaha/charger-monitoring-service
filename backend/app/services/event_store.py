@@ -47,6 +47,14 @@ class EventStore:
         with self._lock:
             return self._events_by_session.get(session_id, []).copy()
 
+    def get_session_events_snapshot(self) -> dict[str, list[Event]]:
+        """Copy all session lists under one lock, preserving arrival order."""
+        with self._lock:
+            return {
+                session_id: events.copy()
+                for session_id, events in self._events_by_session.items()
+            }
+
     def get_charger_ids(self) -> list[str]:
         """Retrieve all known charger IDs."""
 

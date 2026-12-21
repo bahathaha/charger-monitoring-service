@@ -14,7 +14,25 @@ def get_session_status(
     session_id: str
 ) -> SessionStatus | None:
     """Reconstruct a session from one snapshot of its validated events."""
-    events = store.get_session_events(session_id)
+    return _reconstruct_session(session_id, store.get_session_events(session_id))
+
+
+def get_session_statuses(store: EventStore) -> list[SessionStatus]:
+    """Return sessions in lexical ID order from one consistent snapshot."""
+    snapshot = store.get_session_events_snapshot()
+    statuses = []
+    for session_id in sorted(snapshot):
+        result = _reconstruct_session(session_id, snapshot[session_id])
+        if result is not None:
+            statuses.append(result)
+    return statuses
+
+
+def _reconstruct_session(
+    session_id: str,
+    events: list[Event]
+) -> SessionStatus | None:
+    """Calculate one session's status without reading from the store."""
     if not events:
         return None
 

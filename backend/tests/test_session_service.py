@@ -2,7 +2,7 @@ import pytest
 
 from app.models import Event, SessionStatus
 from app.services.event_store import EventStore
-from app.services.session_service import get_session_status
+from app.services.session_service import get_session_status, get_session_statuses
 from app.utils.timestamps import parse_timestamp
 
 
@@ -166,3 +166,52 @@ def test_repeated_queries_preserve_events_and_arrival_order():
     assert store.get_charger_events_snapshot() == {"C1": arrivals}
     for item in arrivals:
         assert store.get_event(item.event_id) == item
+
+
+def test_listing_empty_store():
+    assert get_session_statuses(EventStore()) == []
+
+
+def test_listing_sorts_lexically_and_matches_individual_lookups():
+    store = store_with(
+        event("stop2", "session_stop", "10:15:00Z", 900, charger="C2", session="S2"),
+        STOP,
+        event("start10", "session_start", "10:01:00Z", 5000, session="S10"),
+        START,
+        event("meter10", "meter_value", "10:02:00Z", 5080, session="S10"),
+    )
+    results = get_session_statuses(store)
+    assert results == [
+        SessionStatus("S1", "C1", "completed", 450),
+        SessionStatus("S10", "C1", "in_progress", 80),
+        SessionStatus("S2", "C2", "missing_start", None),
+    ]
+    for result in results:
+        assert result == get_session_status(store, result.session_id)
+
+
+def test_listing_reflects_late_events_and_ignores_retries():
+    store = store_with(METER)
+    assert get_session_statuses(store) == [SessionStatus("S1", "C1", "missing_start", None)]
+    assert store.add_event(START)
+    assert get_session_statuses(store) == [SessionStatus("S1", "C1", "in_progress", 250)]
+    assert store.add_event(STOP)
+    assert not store.add_event(STOP)
+    assert get_session_statuses(store) == [SessionStatus("S1", "C1", "completed", 450)]
+    assert store.get_session_events("S1") == [METER, START, STOP]
+
+
+def test_listing_uses_one_snapshot_even_if_store_changes(monkeypatch):
+    store = store_with(START)
+    take_snapshot = store.get_session_events_snapshot
+
+    def snapshot_then_write():
+        snapshot = take_snapshot()
+        assert store.add_event(STOP)
+        assert store.add_event(event("new", "session_start", "10:30:00Z", 0, session="S2"))
+        return snapshot
+
+    monkeypatch.setattr(store, "get_session_events_snapshot", snapshot_then_write)
+    assert get_session_statuses(store) == [SessionStatus("S1", "C1", "in_progress", 0)]
+    assert get_session_status(store, "S1") == SessionStatus("S1", "C1", "completed", 450)
+    assert get_session_status(store, "S2") == SessionStatus("S2", "C1", "in_progress", 0)

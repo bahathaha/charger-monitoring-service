@@ -2,14 +2,23 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
 from app.dependencies import get_event_store
+from app.models import SessionStatus
 from app.services.event_store import EventStore
-from app.services.session_service import get_session_status
+from app.services.session_service import get_session_status, get_session_statuses
 
 
 router = APIRouter(
     prefix="/sessions",
     tags=["Sessions"]
 )
+
+
+@router.get("")
+def list_sessions(
+    store: EventStore = Depends(get_event_store)
+) -> dict[str, list[SessionStatus]]:
+    """List all sessions by ID, with null energy when the start is missing."""
+    return {"sessions": get_session_statuses(store)}
 
 
 @router.get(
