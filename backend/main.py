@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from app.services.event_store import EventStore
 from app.routes.events import router as events_router
+from app.routes.chargers import router as chargers_router
 
 def create_app() -> FastAPI:
     app = FastAPI(
@@ -16,6 +17,8 @@ def create_app() -> FastAPI:
     app.state.event_store = EventStore()
 
     app.include_router(events_router)
+
+    app.include_router(chargers_router)
 
     @app.get("/health")
     def health_check():

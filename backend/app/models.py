@@ -9,3 +9,10 @@ class Event:
     timestamp: datetime
     session_id: str | None = None
     meter_wh: int | None = None
+
+@dataclass(frozen=True)
+class ChargerStatus:
+    charger_id: str
+    status: str
+    last_heartbeat: datetime | None
+    first_seen: datetime

@@ -53,6 +53,16 @@ class EventStore:
         with self._lock:
             return list(self._events_by_charger.keys())
 
+    def get_charger_events_snapshot(self) -> dict[str, list[Event]]:
+        """Return a consistent snapshot of all charger events."""
+
+        with self._lock:
+            return {
+                charger_id: events.copy()
+                for charger_id, events
+                in self._events_by_charger.items()
+            }
+
     def count(self) -> int:
         """Return the total number of unique stored events."""
 
