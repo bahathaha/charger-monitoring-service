@@ -1,0 +1,24 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Frontend
+node_modules/
+dist/
+
+# Environment variables
+.env
+
+# Confidential assignment files
+charger_events.json
+Massive_SDE_Assignment_Round1.pdf
+
+# IDE
+.vscode/
+
+# Operating system
+.DS_Store
+Thumbs.db
