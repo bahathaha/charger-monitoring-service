@@ -16,3 +16,10 @@ class ChargerStatus:
     status: str
     last_heartbeat: datetime | None
     first_seen: datetime
+
+@dataclass(frozen=True)
+class SessionStatus:
+    session_id: str
+    charger_id: str
+    status: str
+    energy_wh: int | None
